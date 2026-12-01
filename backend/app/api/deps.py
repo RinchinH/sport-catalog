@@ -48,3 +48,10 @@ async def current_user(
         )
 
     return user
+
+
+async def require_admin(user: User = Depends(current_user)) -> User:
+    """Разрешает запрос только пользователям с ролью admin."""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Только для администратора")
+    return user

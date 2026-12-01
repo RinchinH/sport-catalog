@@ -2,7 +2,8 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db
+from app.api.deps import get_db, require_admin
+from app.models.user import User
 from app.schemas.product import ProductCreate, ProductResponse
 from app.services.products import (
     get_all_products,
@@ -32,7 +33,8 @@ async def list_products(
 )
 async def add_product(
     data: ProductCreate,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin)
 ):
     return await create_product(
         db=db,

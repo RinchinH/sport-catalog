@@ -2,6 +2,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
+import AdminPanel from './components/AdminPanel.vue'
+import OrdersList from './components/OrdersList.vue'
 
 // Пользователь
 interface User {
@@ -234,6 +236,8 @@ onMounted(async () => {
         </article>
       </div>
     </section>
+    <OrdersList v-if="user" :token="token" />
+    <AdminPanel v-if="user?.role === 'admin'" :token="token" @created="loadProducts" />
   </main>
 </template>
 
