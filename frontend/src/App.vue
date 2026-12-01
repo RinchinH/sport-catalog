@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
+import BuyButton from './components/BuyButton.vue'
 import AdminPanel from './components/AdminPanel.vue'
 import OrdersList from './components/OrdersList.vue'
 
@@ -34,6 +35,12 @@ const loading = ref(false)
 const products = ref<Product[]>([])
 const productsLoading = ref(false)
 const productsError = ref('')
+const ordersVersion = ref(0)
+
+async function onBought() {
+  ordersVersion.value += 1
+  await loadProducts()
+}
 
 // Получение товаров с сервера
 async function loadProducts() {
@@ -233,10 +240,17 @@ onMounted(async () => {
           <h3>{{ product.name }}</h3>
           <p class="price">{{ formatPrice(product.price) }}</p>
           <p class="stock">В наличии: {{ product.stock }} шт.</p>
+          <BuyButton
+            v-if="user"
+            :product-id="product.id"
+            :stock="product.stock"
+            :token="token"
+            @bought="onBought"
+          />
         </article>
       </div>
     </section>
-    <OrdersList v-if="user" :token="token" />
+    <OrdersList v-if="user" :token="token" :key="ordersVersion" />
     <AdminPanel v-if="user?.role === 'admin'" :token="token" @created="loadProducts" />
   </main>
 </template>
