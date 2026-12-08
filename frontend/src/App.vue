@@ -1,261 +1,24 @@
-
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import axios from 'axios'
-import BuyButton from './components/BuyButton.vue'
-import AdminPanel from './components/AdminPanel.vue'
-import OrdersList from './components/OrdersList.vue'
-
-// Пользователь
-interface User {
-  id: number
-  username: string
-  role: string
-}
-
-// Товар
-interface Product {
-  id: number
-  name: string
-  price: string
-  stock: number
-}
-
-// Регистрация и вход
-const mode = ref<'register' | 'login'>('register')
-const username = ref('')
-const password = ref('')
-const token = ref(sessionStorage.getItem('sport_token') || '')
-const user = ref<User | null>(null)
-const error = ref('')
-const message = ref('')
-const loading = ref(false)
-
-// Каталог товаров
-const products = ref<Product[]>([])
-const productsLoading = ref(false)
-const productsError = ref('')
-const ordersVersion = ref(0)
-
-async function onBought() {
-  ordersVersion.value += 1
-  await loadProducts()
-}
-
-// Получение товаров с сервера
-async function loadProducts() {
-  productsLoading.value = true
-  productsError.value = ''
-
-  try {
-    const response = await axios.get<Product[]>('/api/products')
-    products.value = response.data
-  } catch {
-    productsError.value = 'Не удалось загрузить каталог'
-  } finally {
-    productsLoading.value = false
-  }
-}
-
-// Отображение цены в рублях
-function formatPrice(price: string) {
-  return new Intl.NumberFormat('ru-RU', {
-    style: 'currency',
-    currency: 'RUB'
-  }).format(Number(price))
-}
-
-// Получение личного кабинета
-async function loadProfile() {
-  if (!token.value) return
-
-  const response = await axios.get<User>('/api/auth/me', {
-    headers: { Authorization: `Bearer ${token.value}` }
-  })
-
-  user.value = response.data
-}
-
-// Выход из аккаунта
-function logout() {
-  sessionStorage.removeItem('sport_token')
-  token.value = ''
-  user.value = null
-  password.value = ''
-}
-
-// Регистрация или вход
-async function submit() {
-  loading.value = true
-  error.value = ''
-  message.value = ''
-
-  try {
-    if (mode.value === 'register') {
-      await axios.post('/api/auth/register', {
-        username: username.value,
-        password: password.value
-      })
-
-      mode.value = 'login'
-      password.value = ''
-      message.value = 'Аккаунт создан. Теперь войдите.'
-    } else {
-      const response = await axios.post('/api/auth/login', {
-        username: username.value,
-        password: password.value
-      })
-
-      token.value = response.data.access_token
-      sessionStorage.setItem('sport_token', token.value)
-
-      await loadProfile()
-    }
-  } catch (e) {
-    if (axios.isAxiosError(e)) {
-      const status = e.response?.status
-
-      error.value = status === 409
-        ? 'Такой логин уже занят'
-        : status === 401
-          ? 'Неверный логин или пароль'
-          : 'Проверьте введённые данные или подключение к серверу'
-    } else {
-      error.value = 'Не удалось выполнить запрос'
-    }
-  } finally {
-    loading.value = false
-  }
-}
-
-// Переключение между входом и регистрацией
-function switchMode() {
-  mode.value = mode.value === 'login' ? 'register' : 'login'
-  error.value = ''
-  message.value = ''
-  password.value = ''
-}
-
-// Действия при открытии сайта
-onMounted(async () => {
-  void loadProducts()
-
-  try {
-    await loadProfile()
-  } catch {
-    logout()
-  }
-})
+import { useRouter } from 'vue-router'
+import { user, signOut } from './stores/auth'
+const router = useRouter()
+function logout() { signOut(); void router.push('/login') }
 </script>
-
 <template>
-  <main>
-    <!-- Регистрация и личный кабинет -->
-    <section class="card">
-      <h1>СпортКаталог</h1>
-      <p class="subtitle">Учебный проект на Vue + FastAPI</p>
-
-      <template v-if="user">
-        <h2>Личный кабинет</h2>
-        <p>Вы успешно авторизовались.</p>
-        <p><b>Логин:</b> {{ user.username }}</p>
-        <p><b>Роль:</b> {{ user.role }}</p>
-        <button @click="logout">Выйти</button>
-      </template>
-
-      <template v-else>
-        <h2>{{ mode === 'register' ? 'Регистрация' : 'Вход' }}</h2>
-
-        <form @submit.prevent="submit">
-          <label for="username">Логин</label>
-          <input
-            id="username"
-            v-model="username"
-            autocomplete="username"
-            minlength="3"
-            maxlength="50"
-            required
-          />
-
-          <label for="password">Пароль</label>
-          <input
-            id="password"
-            v-model="password"
-            type="password"
-            :autocomplete="mode === 'login'
-              ? 'current-password'
-              : 'new-password'"
-            :minlength="mode === 'register' ? 8 : 1"
-            required
-          />
-
-          <p v-if="error" class="error">{{ error }}</p>
-          <p v-if="message" class="success">{{ message }}</p>
-
-          <button type="submit" :disabled="loading">
-            {{ loading ? 'Загрузка...' :
-               mode === 'register' ? 'Зарегистрироваться' : 'Войти' }}
-          </button>
-        </form>
-
-        <button class="link" type="button" @click="switchMode">
-          {{ mode === 'register'
-            ? 'Уже есть аккаунт? Войти'
-            : 'Нет аккаунта? Зарегистрироваться' }}
-        </button>
-      </template>
-    </section>
-
-    <!-- Каталог товаров -->
-    <section class="card catalog">
-      <div class="catalog-header">
-        <h2>Каталог спортивных товаров</h2>
-
-        <button
-          class="refresh"
-          type="button"
-          :disabled="productsLoading"
-          @click="loadProducts"
-        >
-          Обновить
-        </button>
-      </div>
-
-      <p v-if="productsLoading">Загружаем товары...</p>
-
-      <p v-else-if="productsError" class="error">
-        {{ productsError }}
-      </p>
-
-      <p v-else-if="products.length === 0">
-        Пока нет товаров.
-      </p>
-
-      <div v-else class="product-grid">
-        <article
-          v-for="product in products"
-          :key="product.id"
-          class="product-item"
-        >
-          <h3>{{ product.name }}</h3>
-          <p class="price">{{ formatPrice(product.price) }}</p>
-          <p class="stock">В наличии: {{ product.stock }} шт.</p>
-          <BuyButton
-            v-if="user"
-            :product-id="product.id"
-            :stock="product.stock"
-            :token="token"
-            @bought="onBought"
-          />
-        </article>
-      </div>
-    </section>
-    <OrdersList v-if="user" :token="token" :key="ordersVersion" />
-    <AdminPanel v-if="user?.role === 'admin'" :token="token" @created="loadProducts" />
-  </main>
+  <header class="topbar">
+    <div class="brand">СпортКаталог</div>
+    <nav>
+      <RouterLink to="/products">Каталог</RouterLink>
+      <RouterLink v-if="user" to="/orders">Мои заказы</RouterLink>
+      <RouterLink v-if="user?.role === 'admin'" to="/admin">Админпанель</RouterLink>
+      <RouterLink v-if="!user" to="/login">Войти</RouterLink>
+      <button v-else type="button" @click="logout">Выйти ({{ user.username }})</button>
+    </nav>
+  </header>
+  <main><RouterView /></main>
 </template>
-
 <style>
+
 * { box-sizing: border-box; }
 
 body {
@@ -378,4 +141,16 @@ button.refresh {
   color: #697685;
   font-size: 14px;
 }
+
+.topbar {
+  background: #fff; padding: 14px 24px; display: flex; align-items: center;
+  justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  border-bottom: 1px solid #dce3ea;
+}
+.brand { font-size: 21px; font-weight: bold; }
+.topbar nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.topbar a { color: #205ec7; text-decoration: none; }
+.topbar a.router-link-active { text-decoration: underline; }
+.topbar button { width: auto; margin: 0; padding: 9px 14px; }
+.auth-link { display: block; margin-top: 14px; }
 </style>
